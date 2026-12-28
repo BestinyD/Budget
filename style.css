@@ -92,6 +92,7 @@ dialog h2{margin:0 0 8px}.sub-title{color:var(--muted);margin-bottom:12px}
 .field{display:block;margin-bottom:12px}.field>span{display:block;margin-bottom:4px}
 input,select,textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid #8c98ab;border-radius:8px;padding:8px 10px}
 fieldset{border:0;display:grid;grid-template-columns:1fr 1fr;gap:0 14px}legend{font-weight:600;margin-bottom:6px}
+.check{display:flex;align-items:center;gap:8px}.check input{width:20px;height:20px}
 .calc{font-weight:500}.over,.err{color:#b42324}.err{min-height:1.6em;margin-top:6px}
 .foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:8px}
 @media print{.small,.add,#edit{display:none}}

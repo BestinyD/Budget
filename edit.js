@@ -46,8 +46,9 @@
 
   btn.addEventListener('click', () => {
     if (pin) { pin = ''; btn.textContent = 'กรอกข้อมูล'; return leave(); }
-    open('เข้าโหมดกรอกข้อมูล', field('รหัสผ่าน', '<input name="pin" type="password" autocomplete="current-password" required>'), 'เข้าสู่ระบบ',
-      f => ({ action: 'load', pin: f.pin.value }), () => { pin = dlg.querySelector('[name=pin]').value; btn.textContent = 'ออกจากโหมดกรอก'; });
+    open('เข้าโหมดกรอกข้อมูล', field('รหัสผ่าน', '<input name="pin" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required>') + '<label class="check"><input type="checkbox" name="reveal"> แสดงรหัส</label>', 'เข้าสู่ระบบ',
+      f => ({ action: 'load', pin: f.pin.value }), () => { pin = dlg.querySelector('[name=pin]').value; btn.textContent = 'ออกจากโหมดกรอก'; })
+      .reveal.addEventListener('change', e => { dlg.querySelector('[name=pin]').type = e.target.checked ? 'text' : 'password'; });
   });
 
   // "2 ธ.ค. 69" -> 2026-12-02

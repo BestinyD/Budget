@@ -4,9 +4,10 @@
  * 1. เปิดชีตงบประมาณ > ส่วนขยาย > Apps Script > วางโค้ดนี้แทนของเดิม แล้วบันทึก
  * 2. การตั้งค่าโปรเจ็กต์ > คุณสมบัติของสคริปต์ > เพิ่ม ADMIN_PIN (อย่างน้อย 8 ตัว)
  * 3. การทำให้ใช้งานได้ > รายการใหม่ > เว็บแอป: ดำเนินการในฐานะ = ฉัน, ผู้มีสิทธิ์เข้าถึง = ทุกคน
+ *    ถ้าแก้โค้ดภายหลัง: จัดการการทำให้ใช้งานได้ > แก้ไข > เวอร์ชันใหม่ (URL จะเหมือนเดิม)
  * 4. นำ URL ที่ลงท้ายด้วย /exec ไปใส่ที่ scriptUrl ใน config.js
  */
-const VERSION = '2026-12-28';
+const VERSION = '2026-12-28-pin';
 const PLAN_GID = 0;
 // คอลัมน์นับจาก A = 0 | cats: ประเภทค่าใช้จ่าย | total: รวมของแถวรายการ
 // acts: คอลัมน์ "ได้รับจัดสรร" (ถัดไปคือ เบิก และ คงเหลือ) | balance: คงเหลือทั้งโครงการในแถวจัดสรรงบ
@@ -20,9 +21,28 @@ function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 function sheet_(gid) {
-  const sh = SpreadsheetApp.getActive().getSheets().find(s => s.getSheetId() === Number(gid));
+  const ss = SpreadsheetApp.getActive();
+  if (!ss) throw new Error('สคริปต์นี้ไม่ได้ผูกกับชีต กรุณาสร้างจากเมนู ส่วนขยาย > Apps Script ในชีตงบประมาณ');
+  const sh = ss.getSheets().find(s => s.getSheetId() === Number(gid));
   if (!sh) throw new Error('ไม่พบชีตของโครงการนี้');
   return sh;
+}
+// ตัดเว้นวรรคและอักขระที่มองไม่เห็น และแปลงเลขไทยเป็นเลขอารบิก ก่อนเทียบรหัส
+function pin_(v) {
+  return String(v == null ? '' : v).normalize('NFKC').replace(/[\s\u200B-\u200F\u2060\uFEFF]/g, '')
+    .replace(/[๐-๙]/g, d => String(d.charCodeAt(0) - 0x0E50));
+}
+// เลือกฟังก์ชันนี้แล้วกด "เรียกใช้" เพื่อตรวจการติดตั้ง และปลดล็อกเมื่อใส่รหัสผิดหลายครั้ง (ไม่แสดงรหัส)
+function checkSetup() {
+  const raw = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'), pin = pin_(raw);
+  if (!raw) Logger.log('❌ ไม่พบ ADMIN_PIN ในคุณสมบัติของสคริปต์');
+  else if (pin.length < 8) Logger.log('❌ ADMIN_PIN มี ' + pin.length + ' ตัว ต้องมีอย่างน้อย 8 ตัว');
+  else Logger.log('✅ ADMIN_PIN มี ' + pin.length + ' ตัว' + (raw === pin ? '' : ' (มีเว้นวรรคหรือเลขไทยปนอยู่ ระบบจัดการให้แล้ว)'));
+  [PLAN_GID].concat(Object.keys(LEDGERS)).forEach(g => {
+    try { Logger.log('✅ พบชีต ' + sheet_(g).getName()); } catch (err) { Logger.log('❌ gid ' + g + ': ' + err.message); }
+  });
+  CacheService.getScriptCache().remove('fails');
+  Logger.log('ปลดล็อกการใส่รหัสแล้ว');
 }
 function doGet() { return json_({ ok: true, version: VERSION }); }
 
@@ -30,18 +50,19 @@ function doGet() { return json_({ ok: true, version: VERSION }); }
 function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'คำขอไม่ถูกต้อง' }); }
-  const pin = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
-  if (!pin || pin.length < 8) return json_({ ok: false, error: 'ยังไม่ได้ตั้ง ADMIN_PIN อย่างน้อย 8 ตัวใน Apps Script' });
+  const pin = pin_(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN'));
+  if (pin.length < 8) return json_({ ok: false, error: 'ยังไม่ได้ตั้ง ADMIN_PIN อย่างน้อย 8 ตัวใน Apps Script' });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     // กันการเดารหัส: ผิดครบ 10 ครั้ง ต้องรอ 10 นาที
     const cache = CacheService.getScriptCache(), fails = Number(cache.get('fails') || 0);
     if (fails >= 10) return json_({ ok: false, auth: true, error: 'ใส่รหัสผิดหลายครั้ง กรุณารอ 10 นาที' });
-    if (String(b.pin || '') !== pin) {
+    if (pin_(b.pin) !== pin) {
       cache.put('fails', String(fails + 1), 600);
       return json_({ ok: false, auth: true, error: 'รหัสผ่านไม่ถูกต้อง' });
     }
+    if (fails) cache.remove('fails');
     if (b.action === 'plan') savePlan_(b);
     else if (b.action === 'save') saveEntry_(b);
     else if (b.action === 'delete') deleteEntry_(b);
