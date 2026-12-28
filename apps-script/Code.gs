@@ -7,7 +7,7 @@
  *    ถ้าแก้โค้ดภายหลัง: จัดการการทำให้ใช้งานได้ > แก้ไข > เวอร์ชันใหม่ (URL จะเหมือนเดิม)
  * 4. นำ URL ที่ลงท้ายด้วย /exec ไปใส่ที่ scriptUrl ใน config.js
  */
-const VERSION = '2026-12-28-pin';
+const VERSION = '2026-12-28-private';
 const PLAN_GID = 0;
 // คอลัมน์นับจาก A = 0 | cats: ประเภทค่าใช้จ่าย | total: รวมของแถวรายการ
 // acts: คอลัมน์ "ได้รับจัดสรร" (ถัดไปคือ เบิก และ คงเหลือ) | balance: คงเหลือทั้งโครงการในแถวจัดสรรงบ
@@ -44,7 +44,19 @@ function checkSetup() {
   CacheService.getScriptCache().remove('fails');
   Logger.log('ปลดล็อกการใส่รหัสแล้ว');
 }
-function doGet() { return json_({ ok: true, version: VERSION }); }
+// ข้อมูลที่แสดงบนเว็บ อ่านผ่านสคริปต์ จึงตั้งชีตเป็นส่วนตัวได้ (ตัดคอลัมน์ว่างด้านขวาออก)
+function data_() {
+  const sheets = {};
+  [PLAN_GID].concat(Object.keys(LEDGERS)).forEach(g => {
+    sheets[g] = sheet_(g).getDataRange().getDisplayValues().map(r => r.slice(0, 24));
+  });
+  return sheets;
+}
+// ทุกคนดูตัวเลขได้ แต่ไม่ส่งลิงก์ชีต
+function doGet() {
+  try { return json_({ ok: true, version: VERSION, sheets: data_() }); }
+  catch (err) { return json_({ ok: false, version: VERSION, error: String(err && err.message || err) }); }
+}
 
 // ทุกคำสั่งต้องส่งรหัส ADMIN_PIN มาด้วย
 function doPost(e) {
@@ -68,9 +80,8 @@ function doPost(e) {
     else if (b.action === 'delete') deleteEntry_(b);
     else if (b.action !== 'load') throw new Error('ไม่รู้จักคำสั่ง');
     SpreadsheetApp.flush();
-    const sheets = {};
-    [PLAN_GID].concat(Object.keys(LEDGERS)).forEach(g => { sheets[g] = sheet_(g).getDataRange().getDisplayValues(); });
-    return json_({ ok: true, version: VERSION, sheets: sheets });
+    // ส่งลิงก์ชีตเฉพาะผู้ที่ใส่รหัสถูก
+    return json_({ ok: true, version: VERSION, sheets: data_(), sheetUrl: SpreadsheetApp.getActive().getUrl() });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {

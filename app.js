@@ -1,6 +1,6 @@
 (function () {
   const CFG = window.BUDGET_CONFIG, app = document.getElementById('app'), statusEl = document.getElementById('status'), reload = document.getElementById('reload');
-  let projects = null, editing = false;
+  let projects = null, editing = false, sheetUrl = '';
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const baht = n => n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
   const total = (list, k) => list.reduce((t, x) => t + x[k], 0);
@@ -8,32 +8,35 @@
     const v = b ? a / b * 100 : 0;
     return (v === 0 || v === 100 ? v : v.toFixed(1)) + '%';
   }
-  const sheetURL = gid => `https://docs.google.com/spreadsheets/d/${CFG.sheetId}/edit?gid=${gid}#gid=${gid}`;
 
-  async function live(p) {
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
+  async function live() {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
     try {
-      const res = await fetch(`https://docs.google.com/spreadsheets/d/${CFG.sheetId}/gviz/tq?tqx=out:csv&headers=0&range=A1:X500&gid=${p.gid}`, { credentials: 'omit', cache: 'no-store', signal: ctl.signal });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return BudgetParser.parseProject(await res.text(), p);
+      const res = await fetch(CFG.scriptUrl, { credentials: 'omit', cache: 'no-store', signal: ctl.signal });
+      const j = await res.json();
+      if (!j.ok || !j.sheets) throw new Error(j.error || 'Apps Script ไม่ได้ส่งข้อมูลมา');
+      return j.sheets;
     } finally { clearTimeout(timer); }
   }
   async function load() {
     if (editing) return window.BudgetEdit.reload();
     reload.disabled = true; statusEl.textContent = 'กำลังโหลดข้อมูล…';
     try {
-      const results = await Promise.allSettled(CFG.projects.map(live));
-      const failed = results.filter(r => r.status === 'rejected');
-      let snap = null;
-      if (failed.length) {
-        failed.forEach(f => console.warn(f.reason));
-        snap = await (await fetch('snapshot.json')).json();
+      let sheets = {}, snap = null, failed = 0;
+      try { sheets = await live(); } catch (e) { console.warn(e); }
+      const list = [];
+      for (const p of CFG.projects) {
+        try { list.push(BudgetParser.parseProject(sheets[p.gid] || '', p)); }
+        catch (e) {
+          failed++;
+          snap = snap || await (await fetch('snapshot.json')).json();
+          list.push(Object.assign(BudgetParser.parseProject(snap.sheets[p.gid], p), { stale: snap.date }));
+        }
       }
       if (editing) return;
-      projects = results.map((r, i) => r.status === 'fulfilled' ? r.value
-        : Object.assign(BudgetParser.parseProject(snap.sheets[CFG.projects[i].gid], CFG.projects[i]), { stale: snap.date }));
+      projects = list;
       const now = new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
-      statusEl.textContent = failed.length ? `เชื่อมต่อ Google Sheets ไม่ได้ ${failed.length} โครงการ จึงแสดงข้อมูลสำรอง ณ ${snap.date}` : `ข้อมูลจาก Google Sheets เมื่อ ${now}`;
+      statusEl.textContent = failed ? `เชื่อมต่อ Google Sheets ไม่ได้ ${failed} โครงการ จึงแสดงข้อมูลสำรอง ณ ${snap.date}` : `ข้อมูลจาก Google Sheets เมื่อ ${now}`;
       render();
     } catch (e) {
       console.error(e); statusEl.textContent = 'โหลดข้อมูลไม่สำเร็จ';
@@ -103,7 +106,7 @@
     return `<nav class="crumb"><a href="#/">← ทุกโครงการ</a></nav><h1>${esc(p.cfg.name)}</h1>${stale(p)}${warn(p)}
       ${summary(p.budget, p.used, 'งบที่ได้รับจัดสรร')}
       ${p.cfg.type === 'plan' ? planBody(p) : ledgerBody(p)}
-      <p><a href="${sheetURL(p.cfg.gid)}" target="_blank" rel="noopener">เปิดชีตต้นฉบับใน Google Sheets</a></p>`;
+      ${editing && /^https:\/\/docs\.google\.com\//.test(sheetUrl) ? `<p><a href="${esc(sheetUrl.split('#')[0])}#gid=${p.cfg.gid}" target="_blank" rel="noopener">เปิดชีตต้นฉบับใน Google Sheets</a></p>` : ''}`;
   }
   function render() {
     if (!projects) return;
@@ -131,12 +134,12 @@
   window.BudgetApp = {
     esc, baht,
     current: () => projects && projects.find(x => x.cfg.id === location.hash.replace(/^#\//, '')),
-    show(sheets) {
-      projects = CFG.projects.map(p => BudgetParser.parseProject(sheets[p.gid], p)); editing = true;
+    show(data) {
+      projects = CFG.projects.map(p => BudgetParser.parseProject(data.sheets[p.gid], p)); editing = true; sheetUrl = data.sheetUrl || '';
       statusEl.textContent = 'โหมดกรอกข้อมูล: ข้อมูลจากชีตเมื่อ ' + new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
       render();
     },
-    leave() { editing = false; render(); load(); }
+    leave() { editing = false; sheetUrl = ''; render(); load(); }
   };
   reload.addEventListener('click', load);
   load();
