@@ -63,10 +63,6 @@
     return `<h1>งบประมาณรวมทุกโครงการ</h1>
       ${projects.some(p => p.stale) ? stale(projects.find(p => p.stale)) : ''}
       ${summary(budget, used, `งบที่ได้รับจัดสรร ${projects.length} โครงการ`)}
-      <section><h2>สัดส่วนงบประมาณ</h2>
-        <div class="share">${projects.map(p => `<a href="#/${p.cfg.id}" class="c${p.cfg.color}" style="flex-grow:${p.budget}" data-tip="${esc(p.cfg.short)}: ${baht(p.budget)} บาท (${pct(p.budget, budget)})" aria-label="${esc(p.cfg.short)} ${baht(p.budget)} บาท ${pct(p.budget, budget)}">${p.budget / budget > .15 ? pct(p.budget, budget) : ''}</a>`).join('')}</div>
-        <ul class="legend">${projects.map(p => `<li><i class="c${p.cfg.color}"></i>${esc(p.cfg.short)}${p.budget / budget > .15 ? '' : ' ' + pct(p.budget, budget)}</li>`).join('')}</ul>
-      </section>
       <section><h2>แยกตามโครงการ</h2><div class="cards">${projects.map(p => `
         <a class="card" href="#/${p.cfg.id}">
           <h3>${esc(p.cfg.name)}</h3>
