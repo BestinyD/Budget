@@ -6,7 +6,7 @@ window.BUDGET_CONFIG = {
   scriptUrl: '',
   projects: [
     {
-      id: 'mekong', gid: '0', type: 'plan', color: 1,
+      id: 'mekong', gid: '0', type: 'plan',
       short: 'ลุ่มน้ำโขง', name: 'โครงการลุ่มน้ำโขง',
       // หัวข้อกิจกรรมอยู่ในช่องผสาน ซึ่ง Google ไม่ส่งมากับข้อมูล จึงต้องระบุตามลำดับในชีต
       activities: [
@@ -16,7 +16,7 @@ window.BUDGET_CONFIG = {
       ]
     },
     {
-      id: '1t1s', gid: '1062123031', type: 'ledger', color: 2,
+      id: '1t1s', gid: '1062123031', type: 'ledger',
       short: '1 ท้องถิ่น 1 สินค้าเกษตรมูลค่าสูง',
       name: 'โครงการสินค้าเกษตรและบริการมูลค่าสูง “1 ท้องถิ่น 1 สินค้าเกษตรมูลค่าสูง” ปีงบประมาณ พ.ศ. 2570',
       // ลำดับคอลัมน์นับจาก A = 0
@@ -30,7 +30,7 @@ window.BUDGET_CONFIG = {
       ]
     },
     {
-      id: 'qrestaurant', gid: '1251573078', type: 'ledger', color: 3,
+      id: 'qrestaurant', gid: '1251573078', type: 'ledger',
       short: 'Q Restaurant',
       name: 'โครงการร้านอาหารวัตถุดิบปลอดภัยเลือกใช้สินค้า Q (Q Restaurant) ประจำปีงบประมาณ พ.ศ. 2570',
       categories: { 3: 'เบี้ยเลี้ยง', 4: 'ค่าน้ำมันเชื้อเพลิง', 5: 'ค่าวัสดุ', 6: 'ค่าจัดประชุม' },
@@ -42,7 +42,7 @@ window.BUDGET_CONFIG = {
       ]
     },
     {
-      id: 'qmarket', gid: '425452128', type: 'ledger', color: 4,
+      id: 'qmarket', gid: '425452128', type: 'ledger',
       short: 'Q Market',
       name: 'โครงการส่งเสริมการบริโภคและการใช้วัตถุดิบสินค้า Q ประจำปีงบประมาณ 2570',
       categories: { 3: 'เบี้ยเลี้ยง', 4: 'ค่าน้ำมันเชื้อเพลิง', 5: 'ค่าวัสดุ', 6: 'ค่าจัดประชุม', 7: 'สื่อประชาสัมพันธ์' },
