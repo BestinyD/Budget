@@ -3,7 +3,7 @@
 window.BUDGET_CONFIG = {
   sheetId: '1BxVD6BZML1rlPCrBBtC3_1F-SasUGcmYuWSaMeAsXPY',
   // URL เว็บแอป Apps Script (ลงท้าย /exec) ใส่แล้วจะมีปุ่ม "กรอกข้อมูล" บนเว็บ ห้ามใส่รหัสผ่านในไฟล์นี้
-  scriptUrl: '',
+  scriptUrl: 'https://script.google.com/macros/s/AKfycbySg68TLS2OVO01DAp1ZwPAAT49YFA0pCHDZW_GaDHpYyYPrcm-wmEWCJNHZqhZ7YzQfg/exec',
   projects: [
     {
       id: 'mekong', gid: '0', type: 'plan',
