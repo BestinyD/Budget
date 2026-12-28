@@ -17,7 +17,7 @@
       throw new Error(body.action === 'load' ? 'ติดต่อ Google Sheets ไม่ได้ กรุณาลองใหม่' : 'ไม่ได้รับคำตอบจาก Google Sheets ข้อมูลอาจบันทึกไปแล้ว กรุณาปิดหน้าต่างนี้ กด “โหลดข้อมูลใหม่” และตรวจดูก่อนกรอกซ้ำ');
     } finally { clearTimeout(timer); }
     if (!j.ok) throw new Error(j.error || 'บันทึกไม่สำเร็จ');
-    return j.sheets;
+    return j;
   }
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
   const money = v => `type="number" inputmode="decimal" min="0" max="1000000000" step="0.01" value="${v || ''}"`;
@@ -36,8 +36,8 @@
     const err = dlg.querySelector('.err'), buttons = dlg.querySelectorAll('button');
     busy = true; buttons.forEach(b => { b.disabled = true; }); err.textContent = ''; dlg.classList.add('busy');
     try {
-      const sheets = await post(body);
-      dlg.close(); if (after) after(); show(sheets);
+      const data = await post(body);
+      dlg.close(); if (after) after(); show(data);
     } catch (e) { err.textContent = e.message; }
     finally { busy = false; buttons.forEach(b => { b.disabled = false; }); dlg.classList.remove('busy'); }
   }
