@@ -1,6 +1,6 @@
 (function () {
   const CFG = window.BUDGET_CONFIG, app = document.getElementById('app'), statusEl = document.getElementById('status'), reload = document.getElementById('reload');
-  let projects = null;
+  let projects = null, editing = false;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const baht = n => n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
   const total = (list, k) => list.reduce((t, x) => t + x[k], 0);
@@ -19,6 +19,7 @@
     } finally { clearTimeout(timer); }
   }
   async function load() {
+    if (editing) return window.BudgetEdit.reload();
     reload.disabled = true; statusEl.textContent = 'กำลังโหลดข้อมูล…';
     try {
       const results = await Promise.allSettled(CFG.projects.map(live));
@@ -28,6 +29,7 @@
         failed.forEach(f => console.warn(f.reason));
         snap = await (await fetch('snapshot.json')).json();
       }
+      if (editing) return;
       projects = results.map((r, i) => r.status === 'fulfilled' ? r.value
         : Object.assign(BudgetParser.parseProject(snap.sheets[CFG.projects[i].gid], CFG.projects[i]), { stale: snap.date }));
       const now = new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
@@ -50,7 +52,7 @@
   const warn = p => p.warnings.map(w => `<p class="note">ตัวเลขในชีตไม่ตรงกัน: ${esc(w.what)} ${baht(w.got)} บาท แต่ควรเป็น ${baht(w.expected)} บาท</p>`).join('');
   const txRows = (list, withProject) => list.map(t => `<tr>
       <td data-l="วันที่" class="nowrap">${esc(t.date || '–')}</td>
-      <td class="main">${esc(t.name)}${withProject ? `<small><a href="#/${t.p.cfg.id}">${esc(t.p.cfg.short)}</a></small>` : ''}</td>
+      <td class="main">${esc(t.name)}${withProject ? `<small><a href="#/${t.p.cfg.id}">${esc(t.p.cfg.short)}</a></small>` : t.acts.length ? `<small>กิจกรรม ${t.acts.map(a => esc(a.no + ' ' + a.name)).join(', ')}</small>` : ''}${editing && !withProject ? `<button type="button" class="small" data-tx="${t.row}">แก้ไข</button>` : ''}</td>
       <td data-l="ประเภท">${t.parts.map(x => `<span class="part">${esc(x.name)} <b>${baht(x.amount)}</b></span>`).join('')}</td>
       <td data-l="รวม (บาท)" class="n">${baht(t.total)}</td></tr>`).join('');
   const txTable = (list, withProject) => list.length ? `<table class="tx"><thead><tr><th>วันที่</th><th>รายการ</th><th>ประเภทค่าใช้จ่าย (บาท)</th><th class="n">รวม (บาท)</th></tr></thead><tbody>${txRows(list, withProject)}</tbody></table>` : '<p class="empty">ยังไม่มีการเบิกจ่าย</p>';
@@ -83,7 +85,7 @@
       const rows = a.items.map(i => {
         const head = i.section !== section ? `<tr class="sec"><td colspan="${span}">${esc(i.section)}</td></tr>` : '';
         section = i.section;
-        const name = `${i.no ? esc(i.no) + '. ' : ''}${esc(i.name)}${i.notes.map(n => `<small>${esc(n)}</small>`).join('')}`;
+        const name = `${i.no ? esc(i.no) + '. ' : ''}${esc(i.name)}${i.notes.map(n => `<small>${esc(n)}</small>`).join('')}${editing && !i.heading ? `<button type="button" class="small" data-item="${i.row}">บันทึกยอดเบิก</button>` : ''}`;
         if (i.heading) return head + `<tr class="group"><td colspan="${span}">${name}</td></tr>`;
         return head + `<tr><td class="main${i.no ? '' : ' sub'}">${name}</td>${detail ? `<td data-l="จำนวน" class="nowrap${i.qty ? '' : ' none'}">${esc(i.qty || '–')}</td><td data-l="หน่วยละ" class="n${i.unit === null ? ' none' : ''}">${i.unit === null ? '–' : baht(i.unit)}</td>` : ''}<td data-l="งบ (บาท)" class="n"><b>${baht(i.total)}</b></td><td data-l="เบิกจ่าย" class="n">${baht(i.used)}</td><td data-l="คงเหลือ" class="n">${baht(i.total - i.used)}</td></tr>`;
       }).join('');
@@ -99,7 +101,7 @@
       return head + `<div class="act flat"><span class="t">${esc(a.no)} ${esc(a.name)}</span><span class="v">${baht(a.budget)} <em>บาท</em></span>${meter(a.used, a.budget, a.name)}<span class="s">เบิกจ่าย ${baht(a.used)} (${pct(a.used, a.budget)}) · คงเหลือ ${baht(a.budget - a.used)}</span></div>`;
     }).join('')}</div></section>
       ${max ? `<section><h2>เบิกจ่ายแยกตามประเภท (บาท)</h2><div class="bars">${p.categories.map(c => `<div data-tip="${esc(c.name)}: ${baht(c.amount)} บาท (${pct(c.amount, p.used)} ของที่เบิก)" tabindex="0"><span>${esc(c.name)}</span><span class="track">${c.amount ? `<i style="width:${c.amount / max * 100}%"></i>` : ''}<b>${baht(c.amount)}</b></span></div>`).join('')}</div></section>` : ''}
-      <section><h2>รายการเบิกจ่าย</h2>${txTable(p.transactions)}</section>`;
+      <section><h2>รายการเบิกจ่าย</h2>${editing ? '<p class="add"><button type="button" class="primary" data-add>เพิ่มรายการเบิกจ่าย</button></p>' : ''}${txTable(p.transactions)}</section>`;
   }
   function detailPage(p) {
     return `<nav class="crumb"><a href="#/">← ทุกโครงการ</a></nav><h1>${esc(p.cfg.name)}</h1>${stale(p)}${warn(p)}
@@ -129,6 +131,17 @@
   app.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el) { const r = el.getBoundingClientRect(); show(el, r.left, r.top); } });
   app.addEventListener('focusout', () => { tip.hidden = true; });
   addEventListener('hashchange', () => { render(); scrollTo(0, 0); app.focus({ preventScroll: true }); });
+  // ให้ edit.js ใช้: แสดงข้อมูลที่ Apps Script ส่งกลับมา และเปิด/ปิดโหมดกรอกข้อมูล
+  window.BudgetApp = {
+    esc, baht,
+    current: () => projects && projects.find(x => x.cfg.id === location.hash.replace(/^#\//, '')),
+    show(sheets) {
+      projects = CFG.projects.map(p => BudgetParser.parseProject(sheets[p.gid], p)); editing = true;
+      statusEl.textContent = 'โหมดกรอกข้อมูล: ข้อมูลจากชีตเมื่อ ' + new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+      render();
+    },
+    leave() { editing = false; render(); load(); }
+  };
   reload.addEventListener('click', load);
   load();
 })();

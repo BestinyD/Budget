@@ -29,15 +29,15 @@
     const amounts = r => wide
       ? { qty: clean(r[2]), unit: num(r[3]), total: num(r[4]), used: num(r[5]) }
       : { qty: '', unit: null, total: num(r[2]), used: num(r[3]) };
-    for (const r of rows) {
+    for (const [index, r] of rows.entries()) {
       const no = clean(r[0]), text = clean(r[1]);
       if (text === 'รายการ') { wide = clean(r[2]) === 'จำนวน'; continue; }
       if (!text) {
         const amount = num(r[4]);
         if (amount === null) continue;
         // แถวที่มีแต่ตัวเลข: มีรายการค้างอยู่ = แถวรวม, ไม่มี = หัวกิจกรรมใหม่
-        if (items.length) { items = []; continue; }
-        act = { no: String(activities.length + 1), name: cfg.activities[activities.length] || 'กิจกรรมที่ ' + (activities.length + 1), budget: amount, items: [] };
+        if (items.length || /^รวม/.test(no)) { items = []; continue; }
+        act = { no: String(activities.length + 1), name: no.replace(/^กิจกรรมที่\s*\d+\s*:?\s*/, '') || cfg.activities[activities.length] || 'กิจกรรมที่ ' + (activities.length + 1), budget: amount, items: [] };
         activities.push(act); section = '';
         continue;
       }
@@ -45,7 +45,7 @@
       if (!no && /^\d+\.\d+\s/.test(text)) { section = text; continue; }
       const a = amounts(r);
       if (a.total !== null) {
-        const item = { no, name: text, section, notes: [], qty: a.qty, unit: a.unit, total: a.total, used: a.used || 0 };
+        const item = { row: index + 1, no, name: text, section, notes: [], qty: a.qty, unit: a.unit, total: a.total, used: a.used || 0 };
         act.items.push(item); items.push(item);
       } else if (no) {
         act.items.push({ no, name: text, section, notes: [], heading: true });
@@ -64,21 +64,22 @@
   function parseLedger(rows, cfg) {
     const cols = Object.keys(cfg.categories).map(Number);
     let budget = null, stated = null, activities = []; const transactions = [];
-    for (const r of rows) {
+    for (const [index, r] of rows.entries()) {
       const text = clean(r[2]);
       if (budget === null) {
         // ยอดจัดสรรอยู่ที่หัวชีต หรือในแถว "ได้รับจัดสรรงบประมาณ"
         const m = (clean(r[0]) + ' ' + text).match(/ได้รับจัดสรร(?:งบประมาณ)?\s*([\d,.]+)/);
         if (m) stated = num(m[1]);
         if (!text.startsWith('ได้รับจัดสรรงบประมาณ')) continue;
-        activities = cfg.activities.map(a => ({ no: a.no, name: a.name, group: a.group || '', budget: num(r[a.col]) || 0, used: num(r[a.col + 1]) || 0 }));
+        activities = cfg.activities.map(a => ({ col: a.col, no: a.no, name: a.name, group: a.group || '', budget: num(r[a.col]) || 0, used: num(r[a.col + 1]) || 0 }));
         budget = stated === null ? sum(activities, a => a.budget) : stated;
         continue;
       }
       if (/^รวม/.test(text)) break;
-      const parts = cols.map(c => ({ name: cfg.categories[c], amount: num(r[c]) || 0 })).filter(p => p.amount);
+      const parts = cols.map(c => ({ col: c, name: cfg.categories[c], amount: num(r[c]) || 0 })).filter(p => p.amount);
       if (!parts.length) continue;
-      transactions.push({ date: clean(r[1]), name: text || 'ไม่ระบุรายการ', parts, total: sum(parts, p => p.amount) });
+      const acts = activities.filter(a => num(r[a.col + 1]));
+      transactions.push({ row: index + 1, raw: text, acts, date: clean(r[1]), name: text || 'ไม่ระบุรายการ', parts, total: sum(parts, p => p.amount) });
     }
     const used = sum(transactions, t => t.total);
     const categories = cols.map(c => ({ name: cfg.categories[c], amount: sum(transactions, t => sum(t.parts.filter(p => p.name === cfg.categories[c]), p => p.amount)) }));
@@ -89,8 +90,9 @@
     return { budget: budget || 0, used, activities, transactions, categories, warnings };
   }
 
-  function parseProject(csv, cfg) {
-    const rows = parseCSV(csv);
+  // data เป็นข้อความ CSV หรือแถวข้อมูลจาก Apps Script
+  function parseProject(data, cfg) {
+    const rows = typeof data === 'string' ? parseCSV(data) : data;
     const p = cfg.type === 'plan' ? parsePlan(rows, cfg) : parseLedger(rows, cfg);
     if (!p.budget) throw new Error('อ่านงบประมาณไม่ได้: ' + cfg.short);
     p.balance = Math.round((p.budget - p.used) * 100) / 100;
