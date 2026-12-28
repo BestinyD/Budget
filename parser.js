@@ -25,6 +25,9 @@
 
   // ชีตแผนงบ (ลุ่มน้ำโขง): หลายกิจกรรมเรียงต่อกัน แต่ละกิจกรรมมีรายการค่าใช้จ่าย
   function parsePlan(rows, cfg) {
+    // ชื่อโครงการคือข้อความในช่อง A ก่อนถึงกิจกรรมแรก
+    const first = rows.findIndex(r => /^กิจกรรมที่/.test(clean(r[0])));
+    const title = rows.slice(0, Math.max(first, 0)).map(r => clean(r[0])).find(Boolean) || '';
     const activities = []; let act = null, section = '', items = [], wide = false;
     const amounts = r => wide
       ? { qty: clean(r[2]), unit: num(r[3]), total: num(r[4]), used: num(r[5]) }
@@ -57,7 +60,7 @@
       const total = sum(a.items, i => i.total);
       if (total !== a.budget) warnings.push({ what: 'กิจกรรมที่ ' + a.no + ': ผลรวมรายการ', got: total, expected: a.budget });
     }
-    return { budget: sum(activities, a => a.budget), used: sum(activities, a => a.used), activities, transactions: [], categories: [], warnings };
+    return { title, budget: sum(activities, a => a.budget), used: sum(activities, a => a.used), activities, transactions: [], categories: [], warnings };
   }
 
   // ชีตทะเบียนคุมรายรับ-รายจ่าย
@@ -96,7 +99,7 @@
     const p = cfg.type === 'plan' ? parsePlan(rows, cfg) : parseLedger(rows, cfg);
     if (!p.budget) throw new Error('อ่านงบประมาณไม่ได้: ' + cfg.short);
     p.balance = Math.round((p.budget - p.used) * 100) / 100;
-    return Object.assign({ cfg }, p);
+    return Object.assign({ cfg: p.title ? Object.assign({}, cfg, { name: p.title }) : cfg }, p);
   }
   root.BudgetParser = { parseCSV, num, parseProject };
   if (typeof module !== 'undefined') module.exports = root.BudgetParser;
